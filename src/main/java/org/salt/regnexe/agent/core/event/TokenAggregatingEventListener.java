@@ -15,6 +15,8 @@
 package org.salt.regnexe.agent.core.event;
 
 import org.salt.jlangchain.ai.common.param.AiTokenUsage;
+import org.salt.jlangchain.utils.JsonUtil;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.salt.jlangchain.core.agent.AgentTokenUsageEvent;
 
 import java.util.Map;
@@ -47,6 +49,8 @@ public class TokenAggregatingEventListener implements AgentEventListener {
     // parentTaskId -> timestamp of first token event (ms)
     private final ConcurrentHashMap<String, Long> taskStartMs = new ConcurrentHashMap<>();
 
+    private final Map<String, Integer> missingSummaryUsage = new ConcurrentHashMap<>();
+
     public TokenAggregatingEventListener(AgentEventListener delegate) {
         this.delegate = delegate;
     }
@@ -58,6 +62,21 @@ public class TokenAggregatingEventListener implements AgentEventListener {
                 // Elapsed time is measured from here, not from the first token event: that one
                 // arrives only after the first LLM call has already finished.
                 taskStartMs.put(event.getTaskId() != null ? event.getTaskId() : "", event.getTimestamp());
+                delegate.dispatch(event);
+            }
+            case SUMMARY_LLM_COMPLETED -> {
+                try {
+                    var details = JsonUtil.objectMapper.readTree(event.getText());
+                    if (!details.path("usage_available").asBoolean()) {
+                        missingSummaryUsage.merge(event.getTaskId(), 1, Integer::sum);
+                        String modelKey = details.path("provider").asText("unknown") + ":"
+                                + details.path("model").asText("unknown");
+                        llmDurationMs.computeIfAbsent(event.getTaskId(), k -> new ConcurrentHashMap<>())
+                                .merge(modelKey, Math.max(0, details.path("duration_ms").asLong()), Long::sum);
+                    }
+                } catch (Exception ignored) {
+                    missingSummaryUsage.merge(event.getTaskId(), 1, Integer::sum);
+                }
                 delegate.dispatch(event);
             }
             case TOKEN_USAGE, CAPABILITY_TOKEN_USAGE -> {
@@ -120,7 +139,9 @@ public class TokenAggregatingEventListener implements AgentEventListener {
         Map<String, Long> durations = llmDurationMs.remove(key);
         Long startTime = taskStartMs.remove(key);
 
-        if (modelMap == null || modelMap.isEmpty()) return;
+        Integer missing = missingSummaryUsage.remove(key);
+        if ((modelMap == null || modelMap.isEmpty()) && missing == null) return;
+        if (modelMap == null) modelMap = Map.of();
 
         AiTokenUsage total = AiTokenUsage.empty();
         modelMap.values().forEach(total::add);
@@ -130,9 +151,18 @@ public class TokenAggregatingEventListener implements AgentEventListener {
         long elapsedMs = (startTime != null && completedAt > 0) ? (completedAt - startTime) : 0;
         long totalLlmMs = durations != null ? durations.values().stream().mapToLong(Long::longValue).sum() : 0;
 
-        delegate.dispatch(AgentEvent.ofTaskTokenSummary(
+        AgentEvent summary = AgentEvent.ofTaskTokenSummary(
                 taskId, round, total, modelMap, elapsedMs, totalLlmMs,
                 durations != null ? durations : Map.of())
-                .inSpan(completed.getSpanId(), null));
+                .inSpan(completed.getSpanId(), null);
+        try {
+            var json = (ObjectNode) JsonUtil.objectMapper.readTree(summary.getText());
+            json.put("usage_complete", missing == null);
+            json.put("missing_usage_calls", missing == null ? 0 : missing);
+            summary = summary.toBuilder().text(json.toString()).build();
+        } catch (Exception failure) {
+            throw new IllegalStateException("Cannot render usage completeness", failure);
+        }
+        delegate.dispatch(summary);
     }
 }

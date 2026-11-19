@@ -297,7 +297,7 @@ public class RegnexeAgent {
     // ── Loop ─────────────────────────────────────────────────────────────────
 
     private AgentResult runLoop(TaskExecutionState state, List<HistoryInfos> sessionHistory, String runSpan) {
-        try (var budgetScope = BudgetedChatModel.scope(state)) {
+        try (var budgetScope = BudgetedChatModel.scope(state, eventListener, runSpan)) {
             AtomicBoolean stopSignal = new AtomicBoolean(false);
             this.activeStopSignal = stopSignal;
 

@@ -227,7 +227,9 @@ public class CapabilityExecutor extends FlowNode<Object, Object> implements Work
             ChatGeneration result = null;
             for (int attempt = 0; ; attempt++) {
                 try {
-                    result = executor.invoke(agentInput, stopSignal, ctx);
+                    try (var observationScope = BudgetedChatModel.scope(state, listener, phaseSpan)) {
+                        result = executor.invoke(agentInput, stopSignal, ctx);
+                    }
                     break;
                 } catch (AgentStoppedException | AgentAbortException e) {
                     throw e;

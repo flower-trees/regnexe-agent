@@ -68,7 +68,8 @@ public abstract class AbstractEventListener implements AgentEventListener {
     protected static boolean isLlmEvent(EventType type) {
         return switch (type) {
             case LLM_RESPONDED, PLAN_LLM_RESPONDED, SKILL_LLM_RESPONDED,
-                 AGENT_LLM_RESPONDED, REFLECT_LLM_RESPONDED, LLM_OUTPUT -> true;
+                 AGENT_LLM_RESPONDED, REFLECT_LLM_RESPONDED, LLM_OUTPUT,
+                 SUMMARY_LLM_RESPONDED, SUMMARY_LLM_COMPLETED -> true;
             default -> false;
         };
     }
@@ -79,6 +80,9 @@ public abstract class AbstractEventListener implements AgentEventListener {
             case SEARCH_STARTED       -> "[Search Input  ]";
             case SEARCH_COMPLETED     -> "[Search Result ]";
             case PLAN_STARTED         -> "[Plan Input    ]";
+            case SUMMARY_LLM_RESPONDED -> "[Summary LLM   ]";
+            case SUMMARY_LLM_COMPLETED -> "[Summary Result]";
+            case CONTEXT_COMPACTED     -> "[Context Compact]";
             case PLAN_LLM_RESPONDED   -> "[Plan LLM      ]";
             case PLAN_COMPLETED       -> "[Plan Result   ]";
             case EXECUTION_STARTED    -> "[Execute Input ]";

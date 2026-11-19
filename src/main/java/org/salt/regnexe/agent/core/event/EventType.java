@@ -39,6 +39,10 @@ public enum EventType {
     TODOS_UPDATED,
 
     // Phase-specific LLM hooks for trace clarity
+    SUMMARY_LLM_RESPONDED,
+    SUMMARY_LLM_COMPLETED,
+    // One completed compaction attempt, including rejected summaries.
+    CONTEXT_COMPACTED,
     PLAN_LLM_RESPONDED,
     REFLECT_LLM_RESPONDED,
     SKILL_LLM_RESPONDED,
